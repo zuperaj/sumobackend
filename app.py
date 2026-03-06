@@ -49,6 +49,12 @@ def process_price_items_payload(payload):
             name = (new_item.get("Name") or "").upper()
             desc = (new_item.get("Description") or "").upper()
             new_item["zuperType"] = "service" if "LABOR" in name or "LABOR" in desc else "part"
+            total_price = _numeric(new_item.get("TotalPrice"))
+            if total_price == 0:
+                new_item["zuperPurchasePrice"] = 0
+            else:
+                markup = _numeric(new_item.get("Markup"))
+                new_item["zuperPurchasePrice"] = total_price / (1 + markup / 100)
             result.append(new_item)
             continue
 
@@ -56,6 +62,7 @@ def process_price_items_payload(payload):
         if price_num > 0 and (labour_null or labour_num == 0):
             new_item = copy.deepcopy(item)
             new_item["zuperType"] = "part"
+            new_item["zuperPurchasePrice"] = new_item.get("Price", 0 )
             result.append(new_item)
             continue
 
@@ -63,6 +70,7 @@ def process_price_items_payload(payload):
         if labour_num > 0 and (price_null or price_num == 0):
             new_item = copy.deepcopy(item)
             new_item["zuperType"] = "service"
+            new_item["zuperPurchasePrice"] = new_item.get("Labour", 0 )
             result.append(new_item)
             continue
 
@@ -80,6 +88,7 @@ def process_price_items_payload(payload):
             part_item["Name"] = (part_item.get("Name") or "") + " - Part"
             part_item["zuperType"] = "part"
             part_item["TotalPrice"] =   part_item.get("Price", 0) +    ( part_item.get("Price", 0) * part_item.get("Markup", 0))/100
+            part_item["zuperPurchasePrice"] = part_item.get("Price", 0 )
             result.append(part_item)
 
             # 4c) Duplicate: Name += ' - Service', zuperType = 'service'
@@ -87,6 +96,7 @@ def process_price_items_payload(payload):
             service_item["Name"] = (service_item.get("Name") or "") + " - Service"
             service_item["zuperType"] = "service"
             service_item["TotalPrice"] = service_item.get("Labour", 0) + (service_item.get("Labour", 0) * service_item.get("Markup", 0))/100
+            service_item["zuperPurchasePrice"] = service_item.get("Labour", 0 )
             result.append(service_item)
             continue
 
