@@ -9,6 +9,10 @@ from flask_cors import CORS
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes and origins
 
+# Register route modules (Express-style)
+from excelFlow import excel_flow_bp
+app.register_blueprint(excel_flow_bp)
+
 
 def _numeric(val):
     """Return numeric value; treat None as 0."""
@@ -174,6 +178,56 @@ def call_api():
             "status": "error",
             "message": str(e),
         }), status
+    except Exception as e:
+        return jsonify({
+            "status": "error",
+            "message": str(e),
+        }), 500
+
+
+@app.route("/api/call-zuper", methods=["POST"])
+def call_zuper():
+    """
+    Call Zuper API with URL and x-api-key.
+    Body (JSON): { "zuperUrl": "https://...", "zuperApiKey": "..." }
+    Returns the response body and status code from the Zuper API.
+    """
+    body = request.get_json(silent=True) or {}
+    zuper_url = body.get("zuperUrl") 
+    zuper_api_key = body.get("zuperApiKey") 
+
+    if not zuper_url or not str(zuper_url).strip():
+        return jsonify({
+            "status": "error",
+            "message": "zuperUrl is required",
+        }), 400
+
+    if not zuper_api_key or not str(zuper_api_key).strip():
+        return jsonify({
+            "status": "error",
+            "message": "zuperApiKey is required",
+        }), 400
+
+    headers = {"x-api-key": zuper_api_key.strip()}
+
+    try:
+        resp = requests.get(zuper_url.strip(), headers=headers, timeout=30)
+        try:
+            data = resp.json()
+        except Exception:
+            data = resp.text
+
+        return jsonify({
+            "status": "success",
+            "status_code": resp.status_code,
+            "response": data,
+        }), 200
+    except requests.RequestException as e:
+        status = getattr(e.response, "status_code", None) if e.response is not None else 500
+        return jsonify({
+            "status": "error",
+            "message": str(e),
+        }), status or 500
     except Exception as e:
         return jsonify({
             "status": "error",

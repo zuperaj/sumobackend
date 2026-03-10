@@ -24,7 +24,7 @@ fetch("https://stagingv2.zuperpro.com/api/product", {
     "product": {
         "prefix": "",
         "product_name": "TEST", //Name //*required
-        "product_id": "123", //*required
+        "product_id": "123", //*required // need to generate a sequence like M0001, M0002, etc if it is part, if it is service .
         "is_available": true,
         "product_category": "0bfb588f-436a-4fa1-8431-65a7cd8d60ab", //*required
         "price": 12, //*required
@@ -34,7 +34,7 @@ fetch("https://stagingv2.zuperpro.com/api/product", {
         "product_manual_link": "",
         "product_description": "", //Description
         "product_image": "",
-        "product_type": "PARTS", //*required
+        "product_type": "PARTS", //*required //PARTS
         "pricing_level": "BUNDLE",
         "purchase_price": 10,
         "brand": "",
