@@ -184,7 +184,7 @@ def process_rows():
     processed = process_price_items_payload(mapped,markup)
 
     # Add zuperSellingPrice from user markup (percentage)
-    apply_markup_to_items(processed, markup)
+    # apply_markup_to_items(processed, markup)
 
     return jsonify({
         "data": processed,
@@ -215,6 +215,32 @@ def _item_to_zuper_product(item, product_id):
     }
 
 
+def _item_to_zuper_bundle(bundle_item, product_id):
+    """Build Zuper API bundle product payload. Requires bundle_item['zuper_uuids'] with 'part' and 'service' UUIDs."""
+    zuper_uuids = bundle_item.get("zuper_uuids") or {}
+    part_uid = zuper_uuids.get("part") or ""
+    service_uid = zuper_uuids.get("service") or ""
+    category = bundle_item.get("Category") #or bundle_item.get("product_category")
+    # if _is_blank(category):
+    #     category = DEFAULT_PRODUCT_CATEGORY
+    return {
+        "product": {
+            "product_name": bundle_item.get("Name") or "",
+            "product_id": product_id,
+            "product_category": str(category).strip(),
+            "product_type": "BUNDLE",
+            "pricing_level": "ROLLUP",
+            "has_custom_tax": False,
+            "product_description": bundle_item.get("Description") or bundle_item.get("Name") or "",
+            "associated_products": [
+                {"product_uid": part_uid, "quantity": 1},
+                {"product_uid": service_uid, "quantity": 1},
+            ],
+        },
+        "vendor": [],
+    }
+
+
 @excel_flow_bp.route("/upload-products", methods=["POST"])
 def upload_products():
     """
@@ -228,12 +254,18 @@ def upload_products():
       "batch_delay_ms": 1000    // optional, delay in ms after each batch
     }
     """
+    print("upload_products")
     body = request.get_json(silent=True) or {}
     data = body.get("data")
     zuper_url = (body.get("zuper_url") or body.get("zuperUrl") or "").strip().rstrip("/")
     api_key = (body.get("api_key") or body.get("apiKey") or "").strip()
     batch_size = body.get("batch_size", 10)
-    batch_delay_ms = body.get("batch_delay_ms", 1000)
+    batch_delay_ms =  5000 # body.get("batch_delay_ms", 1000)
+    
+    print("zuper_url: " + zuper_url)
+    print("api_key: " + api_key)
+    print("batch_size: " + str(batch_size))
+    print("batch_delay_ms: " + str(batch_delay_ms))
 
     if not isinstance(data, list):
         return jsonify({
@@ -293,6 +325,7 @@ def upload_products():
         product_uid = None
         try:
             resp = requests.post(url, headers=headers, json=payload, timeout=30)
+            print("Response for part " + product_id + " " + str(resp.status_code))
             success = 200 <= resp.status_code < 300
             item["product_id"] = product_id
             item["status_code"] = resp.status_code
@@ -300,6 +333,7 @@ def upload_products():
             item["response"] = None
             if success:
                 try:
+                    print(product_id + "is upadoded")
                     body = resp.json()
                     if isinstance(body, dict):
                         dataResp = body.get("data")
@@ -312,7 +346,7 @@ def upload_products():
             else:
                 # For error responses, capture text (trimmed) for debugging
                 item["response"] = resp.text[:500]
-
+                print("Response for part " + product_id + " " + str(resp.text[:500]))
             # If we have a product_uid, also attach it to the corresponding bundle row
             if product_uid is not None:
                 bundle_id = item.get("ID")
@@ -334,9 +368,62 @@ def upload_products():
             item["success"] = False
             item["response"] = str(e)
             item["product_uid"] = None
+            print("Error for part " + product_id + " " + str(e))
 
         # After each batch_size requests, wait
         if processed_count > 0 and processed_count % batch_size == 0:
+            print("Timed delay for part")
+            time.sleep(batch_delay_ms / 1000.0)
+
+    # Phase 2: upload bundles (only rows with zuperType "bundle" and zuper_uuids present)
+    bundle_seq = 0
+    bundle_processed_count = 0
+    # print("Category: " + str(category))
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        if (item.get("zuperType") or "").lower() != "bundle":
+            continue
+        zuper_uuids = item.get("zuper_uuids")
+        if not isinstance(zuper_uuids, dict) or not zuper_uuids.get("part") or not zuper_uuids.get("service"):
+            continue
+
+        bundle_seq += 1
+        product_id = f"B{bundle_seq:04d}"
+        payload = _item_to_zuper_bundle(item, product_id)
+        product_uid = None
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=30)
+            success = 200 <= resp.status_code < 300
+            item["product_id"] = product_id
+            item["status_code"] = resp.status_code
+            item["success"] = success
+            item["response"] = None
+            if success:
+                try:
+                    print(product_id + "is upadoded")
+                    body = resp.json()
+                    if isinstance(body, dict):
+                        dataResp = body.get("data")
+                        if isinstance(dataResp, dict):
+                            product_uid = dataResp.get("product_uid")
+                    if product_uid is not None:
+                        item["product_uid"] = product_uid
+                except (ValueError, TypeError):
+                    pass
+            else:
+                item["response"] = resp.text[:500]
+            bundle_processed_count += 1
+        except requests.RequestException as e:
+            item["product_id"] = product_id
+            item["status_code"] = None
+            item["success"] = False
+            item["response"] = str(e)
+            item["product_uid"] = None
+            bundle_processed_count += 1
+
+        if bundle_processed_count > 0 and bundle_processed_count % batch_size == 0:
+            print("Timed delay for bundle")
             time.sleep(batch_delay_ms / 1000.0)
 
     return jsonify({

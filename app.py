@@ -11,7 +11,10 @@ CORS(app)  # Enable CORS for all routes and origins
 
 # Register route modules (Express-style)
 from excelFlow import excel_flow_bp
+from sumoquote_migration import sumoquote_migration_bp
+
 app.register_blueprint(excel_flow_bp)
+app.register_blueprint(sumoquote_migration_bp)
 
 
 def _numeric(val):
